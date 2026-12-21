@@ -113,7 +113,10 @@ class Airthings(private val store: Store) : Provider {
 
     /** "2026-12-21T17:30:00Z" -> "6 min ago" */
     private fun ago(iso: String): String? = runCatching {
-        val min = java.time.Duration.between(java.time.Instant.parse(iso), java.time.Instant.now()).toMinutes()
+        val t = runCatching { java.time.Instant.parse(iso) }
+            .recoverCatching { java.time.OffsetDateTime.parse(iso).toInstant() }
+            .getOrElse { java.time.LocalDateTime.parse(iso).toInstant(java.time.ZoneOffset.UTC) }
+        val min = java.time.Duration.between(t, java.time.Instant.now()).toMinutes()
         when {
             min < 1 -> "just now"
             min < 60 -> "$min min ago"

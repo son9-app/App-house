@@ -64,7 +64,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.delay
 import dk.sonny.hus.providers.Airthings
 import dk.sonny.hus.providers.HomeConnect
 import dk.sonny.hus.providers.LgThinq
@@ -93,7 +97,17 @@ fun App(vm: HusViewModel = viewModel()) {
         BackHandler { showSettings = false; vm.refresh() }
         SettingsScreen(vm) { showSettings = false; vm.refresh() }
     } else {
-        LaunchedEffect(Unit) { vm.refresh(); vm.checkForUpdate(quiet = true) }
+        // Refresh when the app opens or comes back, then every 5 minutes while it's on screen
+        val lifecycle = LocalLifecycleOwner.current.lifecycle
+        LaunchedEffect(lifecycle) {
+            vm.checkForUpdate(quiet = true)
+            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                while (true) {
+                    vm.refresh()
+                    delay(5 * 60_000L)
+                }
+            }
+        }
         Dashboard(vm) { showSettings = true }
     }
 }
