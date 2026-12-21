@@ -93,7 +93,7 @@ fun App(vm: HusViewModel = viewModel()) {
         BackHandler { showSettings = false; vm.refresh() }
         SettingsScreen(vm) { showSettings = false; vm.refresh() }
     } else {
-        LaunchedEffect(Unit) { vm.refresh() }
+        LaunchedEffect(Unit) { vm.refresh(); vm.checkForUpdate(quiet = true) }
         Dashboard(vm) { showSettings = true }
     }
 }
@@ -125,6 +125,25 @@ fun Dashboard(vm: HusViewModel, onSettings: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             if (vm.loading) item(key = "progress") { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+            vm.update?.let { rel ->
+                item(key = "update") {
+                    Card(
+                        shape = RoundedCornerShape(24.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+                    ) {
+                        Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("New version", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                                Text(
+                                    vm.updateStatus ?: "Build ${rel.build} is ready",
+                                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                )
+                            }
+                            Button(onClick = { vm.installUpdate() }) { Text("Update") }
+                        }
+                    }
+                }
+            }
             if (!vm.anyConfigured()) item(key = "empty") { Text("Add your accounts under Settings to get started.") }
             Source.entries.forEach { src ->
                 val list = vm.devices.filter { it.source == src }
@@ -245,12 +264,14 @@ fun SettingsScreen(vm: HusViewModel, onDone: () -> Unit) {
     var tuyaId by remember { mutableStateOf(s.get(Tuya.ACCESS_ID)) }
     var tuyaSecret by remember { mutableStateOf(s.get(Tuya.ACCESS_SECRET)) }
     var tuyaHost by remember { mutableStateOf(s.get(Tuya.HOST, Tuya.DEFAULT_HOST)) }
+    var ghToken by remember { mutableStateOf(s.get(Updater.TOKEN)) }
 
     fun save() {
         s.set(LgThinq.PAT, lgPat)
         s.set(HomeConnect.CLIENT_ID, hcId); s.set(HomeConnect.CLIENT_SECRET, hcSecret)
         s.set(Airthings.CLIENT_ID, airId); s.set(Airthings.CLIENT_SECRET, airSecret)
         s.set(Tuya.ACCESS_ID, tuyaId); s.set(Tuya.ACCESS_SECRET, tuyaSecret); s.set(Tuya.HOST, tuyaHost)
+        s.set(Updater.TOKEN, ghToken)
     }
 
     Scaffold(topBar = {
@@ -289,6 +310,13 @@ fun SettingsScreen(vm: HusViewModel, onDone: () -> Unit) {
             Field("Access ID", tuyaId) { tuyaId = it }
             Secret("Access secret", tuyaSecret) { tuyaSecret = it }
             Field("Server", tuyaHost) { tuyaHost = it }
+
+            Section("App updates")
+            Text("This phone has build ${Updater.currentBuild(context)}.", style = MaterialTheme.typography.bodyMedium)
+            Secret("GitHub token (only while the repository is private)", ghToken) { ghToken = it }
+            FilledTonalButton(onClick = { save(); vm.checkForUpdate(quiet = false) }) { Text("Check for updates") }
+            vm.updateStatus?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+            if (vm.update != null) Button(onClick = { vm.installUpdate() }) { Text("Install build ${vm.update?.build}") }
 
             Spacer(Modifier.height(8.dp))
             Button(onClick = { save(); onDone() }, modifier = Modifier.fillMaxWidth()) { Text("Save") }

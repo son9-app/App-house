@@ -62,6 +62,37 @@ class HusViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    var update by mutableStateOf<Updater.Release?>(null)
+        private set
+    var updateStatus by mutableStateOf<String?>(null)
+        private set
+
+    /** quiet = automatic check on start: no message unless there's a new build. */
+    fun checkForUpdate(quiet: Boolean) {
+        viewModelScope.launch {
+            if (!quiet) updateStatus = "Checking…"
+            val current = Updater.currentBuild(getApplication())
+            val r = runCatching { withContext(Dispatchers.IO) { Updater.latest(store) } }
+            r.onSuccess { rel ->
+                update = rel?.takeIf { it.build > current }
+                if (!quiet) updateStatus = if (update != null) "Build ${rel!!.build} is available" else "You have the newest version (build $current)"
+            }.onFailure { if (!quiet) updateStatus = it.message }
+        }
+    }
+
+    fun installUpdate() {
+        val rel = update ?: return
+        viewModelScope.launch {
+            updateStatus = "Downloading build ${rel.build}…"
+            val app = getApplication<Application>()
+            runCatching {
+                val file = withContext(Dispatchers.IO) { Updater.download(store, rel, app.cacheDir) }
+                Updater.install(app, file)
+            }.onSuccess { updateStatus = null }
+                .onFailure { updateStatus = it.message }
+        }
+    }
+
     /** Starts the Home Connect login. openUrl opens the approval page in the browser. */
     fun loginHomeConnect(openUrl: (String) -> Unit) {
         viewModelScope.launch {
