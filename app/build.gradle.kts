@@ -16,6 +16,16 @@ android {
         versionName = "build " + (System.getenv("GITHUB_RUN_NUMBER") ?: "local")
     }
 
+    // Same key for every build, so updates install over the old app and keep your settings
+    signingConfigs {
+        getByName("debug") {
+            storeFile = file("debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+    }
+
     buildFeatures { compose = true }
 
     compileOptions {
