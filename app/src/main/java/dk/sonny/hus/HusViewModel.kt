@@ -1,0 +1,85 @@
+package dk.sonny.hus
+
+import android.app.Application
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import dk.sonny.hus.providers.Airthings
+import dk.sonny.hus.providers.HomeConnect
+import dk.sonny.hus.providers.LgThinq
+import dk.sonny.hus.providers.Tuya
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+class HusViewModel(app: Application) : AndroidViewModel(app) {
+    val store = Store(app)
+    private val homeConnect = HomeConnect(store)
+    private val tuya = Tuya(store)
+    private val providers: List<Provider> = listOf(LgThinq(store), homeConnect, Airthings(store), tuya)
+
+    var devices by mutableStateOf<List<Device>>(emptyList())
+        private set
+    var errors by mutableStateOf<Map<Source, String>>(emptyMap())
+        private set
+    var loading by mutableStateOf(false)
+        private set
+    var homeConnectStatus by mutableStateOf<String?>(null)
+        private set
+
+    fun anyConfigured() = providers.any { it.configured() }
+    fun homeConnectConnected() = homeConnect.configured()
+
+    fun refresh() {
+        if (loading) return
+        viewModelScope.launch {
+            loading = true
+            val results = providers.filter { it.configured() }.map { p ->
+                async(Dispatchers.IO) { p.source to runCatching { p.devices() } }
+            }.awaitAll()
+            devices = results.flatMap { it.second.getOrDefault(emptyList()) }
+            errors = results.mapNotNull { (src, r) -> r.exceptionOrNull()?.let { src to (it.message ?: it.toString()) } }.toMap()
+            loading = false
+        }
+    }
+
+    fun toggle(device: Device) {
+        val t = device.toggle ?: return
+        // Show the change right away, then confirm with the cloud
+        devices = devices.map {
+            if (it.id == device.id && it.source == device.source) it.copy(toggle = t.copy(on = !t.on), lines = listOf(if (!t.on) "On" else "Off") + it.lines.drop(1)) else it
+        }
+        viewModelScope.launch {
+            val r = runCatching { withContext(Dispatchers.IO) { tuya.setSwitch(device.id, t.code, !t.on) } }
+            r.exceptionOrNull()?.let { errors = errors + (Source.TUYA to "Couldn't switch ${device.name}: ${it.message}") }
+            delay(1500)
+            refresh()
+        }
+    }
+
+    /** Starts the Home Connect login. openUrl opens the approval page in the browser. */
+    fun loginHomeConnect(openUrl: (String) -> Unit) {
+        viewModelScope.launch {
+            try {
+                val login = withContext(Dispatchers.IO) { homeConnect.startLogin() }
+                homeConnectStatus = "Approve code ${login.userCode} in the browser, then come back here"
+                openUrl(login.url)
+                while (System.currentTimeMillis() < login.expiresAt) {
+                    delay(login.intervalSec * 1000L)
+                    if (withContext(Dispatchers.IO) { homeConnect.pollLogin(login) }) {
+                        homeConnectStatus = "Connected"
+                        return@launch
+                    }
+                }
+                homeConnectStatus = "The code expired. Try again."
+            } catch (e: Exception) {
+                homeConnectStatus = e.message ?: "Login failed"
+            }
+        }
+    }
+}
