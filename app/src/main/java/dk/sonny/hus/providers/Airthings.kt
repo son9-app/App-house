@@ -6,6 +6,7 @@ import dk.sonny.hus.Http
 import dk.sonny.hus.Provider
 import dk.sonny.hus.Source
 import dk.sonny.hus.Store
+import dk.sonny.hus.pretty
 import org.json.JSONObject
 import kotlin.math.roundToInt
 
@@ -82,7 +83,7 @@ class Airthings(private val store: Store) : Provider {
                 }
             }
             if (r.has("batteryPercentage") && !r.isNull("batteryPercentage")) lines += "Battery ${r.optInt("batteryPercentage")} %"
-            Device(sn, source, name.ifBlank { "Airthings $sn" }, type.lowercase().replaceFirstChar { it.uppercase() }, true, lines)
+            Device(sn, source, name.ifBlank { "Airthings $sn" }, pretty(type), true, lines)
         }
     }
 
@@ -103,5 +104,5 @@ class Airthings(private val store: Store) : Provider {
         "mgpc" -> "µg/m³"; "hpa", "mbar" -> "hPa"; else -> u
     }
 
-    private fun number(v: Double) = if (v.isNaN()) "–" else if (v >= 100) v.roundToInt().toString() else "%.1f".format(v)
+    private fun number(v: Double) = if (v.isNaN()) "–" else if (v >= 100 || v == Math.floor(v)) v.roundToInt().toString() else "%.1f".format(v)
 }
