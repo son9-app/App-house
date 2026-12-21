@@ -26,10 +26,13 @@ jobs:
       - name: Build
         run: gradle assembleDebug
 
+      - name: Name the file
+        run: cp app/build/outputs/apk/debug/app-debug.apk hus-build-${{ github.run_number }}.apk
+
       - name: Publish the app file
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}
           name: Hus build ${{ github.run_number }}
-          files: app/build/outputs/apk/debug/app-debug.apk
+          files: hus-build-${{ github.run_number }}.apk
           make_latest: true

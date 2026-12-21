@@ -101,9 +101,18 @@ fun App(vm: HusViewModel = viewModel()) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun Dashboard(vm: HusViewModel, onSettings: () -> Unit) {
+    val context = LocalContext.current
+    val version = remember {
+        runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: ""
+    }
     Scaffold(topBar = {
         TopAppBar(
-            title = { Text("Hus") },
+            title = {
+                Column {
+                    Text("Hus")
+                    Text(version, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            },
             actions = {
                 IconButton(onClick = { vm.refresh() }) { Icon(Icons.Default.Refresh, contentDescription = "Refresh") }
                 IconButton(onClick = onSettings) { Icon(Icons.Default.Settings, contentDescription = "Settings") }
