@@ -33,11 +33,16 @@ class Airthings(private val store: Store) : Provider {
                 "grant_type" to "client_credentials",
                 "client_id" to store.get(CLIENT_ID),
                 "client_secret" to store.get(CLIENT_SECRET),
-                "scope" to "read:device:current_values",
             ),
             contentType = Http.FORM,
         )
-        if (code !in 200..299) throw ApiException("Login failed (HTTP $code). Check client ID and secret.")
+        if (code !in 200..299) {
+            val why = runCatching {
+                val e = JSONObject(text)
+                e.optString("error_description").ifBlank { e.optString("error") }
+            }.getOrDefault("").ifBlank { text.take(120) }
+            throw ApiException("Login failed (HTTP $code): $why")
+        }
         val j = JSONObject(text)
         tokenExpires = System.currentTimeMillis() + (j.optLong("expires_in", 3600) - 60) * 1000L
         return j.getString("access_token").also { token = it }
