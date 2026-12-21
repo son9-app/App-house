@@ -117,6 +117,7 @@ fun App(vm: HusViewModel = viewModel()) {
 @Composable
 fun Dashboard(vm: HusViewModel, onSettings: () -> Unit) {
     val context = LocalContext.current
+    val shortcuts = remember { AppShortcuts.find(context) }
     val version = remember {
         runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: ""
     }
@@ -156,6 +157,13 @@ fun Dashboard(vm: HusViewModel, onSettings: () -> Unit) {
                             }
                             Button(onClick = { vm.installUpdate() }) { Text("Update") }
                         }
+                    }
+                }
+            }
+            if (shortcuts.isNotEmpty()) item(key = "shortcuts") {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    shortcuts.forEach { sc ->
+                        FilledTonalButton(onClick = { AppShortcuts.open(context, sc.packageName) }) { Text("Open " + sc.label) }
                     }
                 }
             }
