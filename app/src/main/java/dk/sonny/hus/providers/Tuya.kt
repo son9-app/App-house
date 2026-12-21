@@ -106,7 +106,7 @@ class Tuya(private val store: Store) : Provider {
         )
     }
 
-    fun setSwitch(deviceId: String, code: String, on: Boolean) {
+    override fun setSwitch(deviceId: String, code: String, on: Boolean) {
         val body = JSONObject().put("commands", JSONArray().put(JSONObject().put("code", code).put("value", on))).toString()
         call("POST", "/v1.0/iot-03/devices/$deviceId/commands", body, token())
     }

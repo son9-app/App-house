@@ -7,6 +7,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dk.sonny.hus.providers.Airthings
+import dk.sonny.hus.providers.Bsk
 import dk.sonny.hus.providers.HomeConnect
 import dk.sonny.hus.providers.LgThinq
 import dk.sonny.hus.providers.Tuya
@@ -20,8 +21,7 @@ import kotlinx.coroutines.withContext
 class HusViewModel(app: Application) : AndroidViewModel(app) {
     val store = Store(app)
     private val homeConnect = HomeConnect(store)
-    private val tuya = Tuya(store)
-    private val providers: List<Provider> = listOf(LgThinq(store), homeConnect, Airthings(store), tuya)
+    private val providers: List<Provider> = listOf(LgThinq(store), homeConnect, Airthings(store), Tuya(store), Bsk(store))
 
     var devices by mutableStateOf<List<Device>>(emptyList())
         private set
@@ -50,13 +50,18 @@ class HusViewModel(app: Application) : AndroidViewModel(app) {
 
     fun toggle(device: Device) {
         val t = device.toggle ?: return
+        val provider = providers.firstOrNull { it.source == device.source } ?: return
         // Show the change right away, then confirm with the cloud
         devices = devices.map {
-            if (it.id == device.id && it.source == device.source) it.copy(toggle = t.copy(on = !t.on), lines = listOf(if (!t.on) "On" else "Off") + it.lines.drop(1)) else it
+            if (it.id == device.id && it.source == device.source) it.copy(
+                toggle = t.copy(on = !t.on),
+                kind = if (it.readings.isNotEmpty()) (if (!t.on) "On" else "Off") else it.kind,
+                lines = if (it.readings.isEmpty()) listOf(if (!t.on) "On" else "Off") + it.lines.drop(1) else it.lines,
+            ) else it
         }
         viewModelScope.launch {
-            val r = runCatching { withContext(Dispatchers.IO) { tuya.setSwitch(device.id, t.code, !t.on) } }
-            r.exceptionOrNull()?.let { errors = errors + (Source.TUYA to "Couldn't switch ${device.name}: ${it.message}") }
+            val r = runCatching { withContext(Dispatchers.IO) { provider.setSwitch(device.id, t.code, !t.on) } }
+            r.exceptionOrNull()?.let { errors = errors + (device.source to "Couldn't switch ${device.name}: ${it.message}") }
             delay(1500)
             refresh()
         }

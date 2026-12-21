@@ -11,6 +11,7 @@ enum class Source(val label: String) {
     HOME_CONNECT("Home Connect"),
     AIRTHINGS("Airthings"),
     TUYA("SmartLife"),
+    BSK("BSK ventilation"),
 }
 
 /** A switch the app can flip (only SmartLife/Tuya in this version). */
@@ -37,6 +38,9 @@ interface Provider {
     val source: Source
     fun configured(): Boolean
     fun devices(): List<Device> // blocking, call off the main thread
+    fun setSwitch(deviceId: String, code: String, on: Boolean) {
+        throw ApiException("Switching isn't supported for this device")
+    }
 }
 
 class ApiException(message: String) : Exception(message)

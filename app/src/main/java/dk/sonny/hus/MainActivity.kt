@@ -70,6 +70,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.delay
 import dk.sonny.hus.providers.Airthings
+import dk.sonny.hus.providers.Bsk
 import dk.sonny.hus.providers.HomeConnect
 import dk.sonny.hus.providers.LgThinq
 import dk.sonny.hus.providers.Tuya
@@ -279,6 +280,7 @@ fun SettingsScreen(vm: HusViewModel, onDone: () -> Unit) {
     var tuyaSecret by remember { mutableStateOf(s.get(Tuya.ACCESS_SECRET)) }
     var tuyaHost by remember { mutableStateOf(s.get(Tuya.HOST, Tuya.DEFAULT_HOST)) }
     var ghToken by remember { mutableStateOf(s.get(Updater.TOKEN)) }
+    var bskHosts by remember { mutableStateOf(s.get(Bsk.HOSTS)) }
 
     fun save() {
         s.set(LgThinq.PAT, lgPat)
@@ -286,6 +288,7 @@ fun SettingsScreen(vm: HusViewModel, onDone: () -> Unit) {
         s.set(Airthings.CLIENT_ID, airId); s.set(Airthings.CLIENT_SECRET, airSecret)
         s.set(Tuya.ACCESS_ID, tuyaId); s.set(Tuya.ACCESS_SECRET, tuyaSecret); s.set(Tuya.HOST, tuyaHost)
         s.set(Updater.TOKEN, ghToken)
+        s.set(Bsk.HOSTS, bskHosts)
     }
 
     Scaffold(topBar = {
@@ -324,6 +327,13 @@ fun SettingsScreen(vm: HusViewModel, onDone: () -> Unit) {
             Field("Access ID", tuyaId) { tuyaId = it }
             Secret("Access secret", tuyaSecret) { tuyaSecret = it }
             Field("Server", tuyaHost) { tuyaHost = it }
+
+            Section("BSK ventilation (home Wi-Fi)")
+            Text(
+                "In the BSK Connect app on Android, set each unit to Home Assistant Setup. Then enter the units' IP addresses here, separated by commas.",
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            Field("IP addresses, e.g. 192.168.1.50, 192.168.1.51", bskHosts) { bskHosts = it }
 
             Section("App updates")
             Text("This phone has build ${Updater.currentBuild(context)}.", style = MaterialTheme.typography.bodyMedium)
