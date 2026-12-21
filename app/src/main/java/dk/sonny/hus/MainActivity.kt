@@ -17,6 +17,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Surface
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -129,19 +136,89 @@ fun Dashboard(vm: HusViewModel, onSettings: () -> Unit) {
 }
 
 @Composable
-fun DeviceCard(d: Device, onToggle: () -> Unit) {
-    Card(Modifier.fillMaxWidth()) {
-        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(d.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+fun levelColor(level: Level?): Color {
+    val dark = isSystemInDarkTheme()
+    return when (level) {
+        Level.GOOD -> if (dark) Color(0xFF7CD3A0) else Color(0xFF1E7D4F)
+        Level.FAIR -> if (dark) Color(0xFFF2C94C) else Color(0xFF8A5F00)
+        Level.POOR -> if (dark) Color(0xFFF28B82) else Color(0xFFB3261E)
+        null -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+}
+
+@Composable
+fun LevelPill(level: Level) {
+    val c = levelColor(level)
+    Surface(color = c.copy(alpha = 0.18f), shape = CircleShape) {
+        Text(
+            level.label, color = c, style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+        )
+    }
+}
+
+@Composable
+fun ReadingTile(r: Reading, modifier: Modifier) {
+    Surface(modifier, shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest) {
+        Column(Modifier.padding(16.dp)) {
+            Text(r.label, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+            Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text(r.value, fontSize = 32.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+                Spacer(Modifier.width(4.dp))
                 Text(
-                    if (d.online) d.kind else "${d.kind} · offline",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    r.unit, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1, modifier = Modifier.padding(bottom = 5.dp),
                 )
-                d.lines.forEach { Text(it, style = MaterialTheme.typography.bodyMedium) }
             }
-            d.toggle?.let { t -> Switch(checked = t.on, onCheckedChange = { onToggle() }, enabled = d.online) }
+            Text(r.level?.label ?: " ", style = MaterialTheme.typography.titleMedium, color = levelColor(r.level))
+        }
+    }
+}
+
+@Composable
+fun DeviceCard(d: Device, onToggle: () -> Unit) {
+    Card(
+        Modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f).padding(start = 4.dp)) {
+                    Text(d.name, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        if (d.online) d.kind else "${d.kind} · offline",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                d.readings.mapNotNull { it.level }.maxByOrNull { it.ordinal }?.let { LevelPill(it) }
+                d.toggle?.let { t -> Switch(checked = t.on, onCheckedChange = { onToggle() }, enabled = d.online) }
+            }
+
+            if (d.readings.isEmpty() && d.lines.isNotEmpty()) {
+                // Appliances and plugs: main state big, details below
+                Column(Modifier.padding(start = 4.dp)) {
+                    Text(d.lines.first(), style = MaterialTheme.typography.headlineSmall)
+                    d.lines.drop(1).forEach {
+                        Text(it, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+
+            d.readings.chunked(2).forEach { pair ->
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    pair.forEach { ReadingTile(it, Modifier.weight(1f)) }
+                    if (pair.size == 1) Spacer(Modifier.weight(1f))
+                }
+            }
+
+            if (d.readings.isNotEmpty() && d.lines.isNotEmpty()) {
+                Text(
+                    d.lines.joinToString(" · "), style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp),
+                )
+            }
         }
     }
 }

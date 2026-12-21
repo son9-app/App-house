@@ -16,6 +16,11 @@ enum class Source(val label: String) {
 /** A switch the app can flip (only SmartLife/Tuya in this version). */
 data class Toggle(val code: String, val on: Boolean)
 
+enum class Level(val label: String) { GOOD("Good"), FAIR("Fair"), POOR("Poor") }
+
+/** One measured value, shown as a tile. */
+data class Reading(val label: String, val value: String, val unit: String, val level: Level? = null)
+
 data class Device(
     val id: String,
     val source: Source,
@@ -24,6 +29,7 @@ data class Device(
     val online: Boolean,
     val lines: List<String>,
     val toggle: Toggle? = null,
+    val readings: List<Reading> = emptyList(),
 )
 
 /** Every brand implements this. */

@@ -3,6 +3,8 @@ package dk.sonny.hus.providers
 import dk.sonny.hus.ApiException
 import dk.sonny.hus.Device
 import dk.sonny.hus.Http
+import dk.sonny.hus.Level
+import dk.sonny.hus.Reading
 import dk.sonny.hus.Provider
 import dk.sonny.hus.Source
 import dk.sonny.hus.Store
@@ -73,19 +75,52 @@ class Airthings(private val store: Store) : Provider {
             val r = results.getJSONObject(i)
             val sn = r.getString("serialNumber")
             val (name, type) = names[sn] ?: ("Airthings $sn" to "")
-            val lines = mutableListOf<String>()
+            val readings = mutableListOf<Reading>()
             r.optJSONArray("sensors")?.let { s ->
                 for (j in 0 until s.length()) {
                     val x = s.getJSONObject(j)
-                    label(x.optString("sensorType"))?.let { l ->
-                        lines += "$l ${number(x.optDouble("value"))} ${unit(x.optString("unit"))}".trim()
+                    val type2 = x.optString("sensorType")
+                    val l = label(type2)
+                    if (l != null) {
+                        val v = x.optDouble("value")
+                        readings += Reading(l, number(v), unit(x.optString("unit")), level(type2, v))
                     }
                 }
             }
+            readings.sortBy { ORDER.indexOf(it.label).let { i -> if (i < 0) 99 else i } }
+            val lines = mutableListOf<String>()
             if (r.has("batteryPercentage") && !r.isNull("batteryPercentage")) lines += "Battery ${r.optInt("batteryPercentage")} %"
-            Device(sn, source, name.ifBlank { "Airthings $sn" }, pretty(type), true, lines)
+            val kind = listOfNotNull(pretty(type).ifBlank { null }, ago(r.optString("recorded"))).joinToString(" · ")
+            Device(sn, source, name.ifBlank { "Airthings $sn" }, kind, true, lines, readings = readings)
         }
     }
+
+    private val ORDER = listOf("Radon", "PM2.5", "PM1", "CO₂", "VOC", "Humidity", "Temperature", "Pressure")
+
+    /** Airthings' own thresholds for good / fair / poor. */
+    private fun level(type: String, v: Double): Level? {
+        if (v.isNaN()) return null
+        fun up(fair: Double, poor: Double) = when { v >= poor -> Level.POOR; v >= fair -> Level.FAIR; else -> Level.GOOD }
+        return when (type) {
+            "radonShortTermAvg" -> up(100.0, 150.0)
+            "co2" -> up(800.0, 1000.0)
+            "voc" -> up(250.0, 2000.0)
+            "pm25", "pm1" -> up(10.0, 25.0)
+            "humidity" -> when { v < 25 || v >= 70 -> Level.POOR; v < 30 || v >= 60 -> Level.FAIR; else -> Level.GOOD }
+            else -> null
+        }
+    }
+
+    /** "2026-12-21T17:30:00Z" -> "6 min ago" */
+    private fun ago(iso: String): String? = runCatching {
+        val min = java.time.Duration.between(java.time.Instant.parse(iso), java.time.Instant.now()).toMinutes()
+        when {
+            min < 1 -> "just now"
+            min < 60 -> "$min min ago"
+            min < 48 * 60 -> "${min / 60} h ago"
+            else -> "${min / 1440} days ago"
+        }
+    }.getOrNull()
 
     private fun label(type: String) = when (type) {
         "radonShortTermAvg" -> "Radon"
